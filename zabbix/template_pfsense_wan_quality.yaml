@@ -4,14 +4,14 @@ zabbix_export:
     - uuid: e7688127dda14938a13cffa0c840493b
       name: Templates/Network
   templates:
-    - uuid: 538802e0be58416688bb2244d8e8842b
+    - uuid: e461b2f6573d482f99ce80bf78d99221
       template: 'pfSense WAN Quality'
       name: 'pfSense WAN Quality'
       description: 'WAN link quality for pfSense: dpinger state/latency/jitter/loss, HTTPS probe and throughput test per WAN (curl --interface), WAN traffic and local DNS. Requires the Zabbix agent on pfSense, /conf/zabbix/wan_quality.php, /conf/zabbix/pfsense_dns_probe.php and the UserParameters from the README. Independent from other templates.'
       groups:
         - name: Templates/Network
       items:
-        - uuid: 3787a0b90a364bccbe39f3f71a8c9ada
+        - uuid: edf9d2685f174ad3a7b5fbaee00c7b21
           name: 'DNS {$WANQ.DNS.DOMAIN}: result (JSON)'
           key: 'pfsense.dns.raw[{$WANQ.DNS.SERVER},{$WANQ.DNS.PORT},{$WANQ.DNS.DOMAIN}]'
           history: 1d
@@ -23,7 +23,7 @@ zabbix_export:
           tags:
             - tag: component
               value: dns
-        - uuid: b92c4a40acf64ac0a2fa99f8b8b8bb46
+        - uuid: a6cf46095b8b4389a2666a11c2efbcfb
           name: 'DNS {$WANQ.DNS.DOMAIN}: error'
           type: DEPENDENT
           key: wanq.dns.error
@@ -38,7 +38,7 @@ zabbix_export:
           tags:
             - tag: component
               value: dns
-        - uuid: 288da7eb222d4646a0c1dd38882b916b
+        - uuid: c26bcc416c6a46d28f993ef25882b5a8
           name: 'DNS {$WANQ.DNS.DOMAIN}: success'
           type: DEPENDENT
           key: wanq.dns.success
@@ -53,13 +53,13 @@ zabbix_export:
             - tag: component
               value: dns
           triggers:
-            - uuid: d22bf3687ad141a380c4e7244f78681f
+            - uuid: 140962c9103241c1a68b2e50fac6c870
               expression: 'count(/pfSense WAN Quality/wanq.dns.success,#3,"eq",0)=3'
               recovery_mode: RECOVERY_EXPRESSION
               recovery_expression: 'count(/pfSense WAN Quality/wanq.dns.success,#2,"eq",1)=2'
               name: 'pfSense DNS failing ({$WANQ.DNS.DOMAIN})'
               priority: AVERAGE
-        - uuid: 47034cf0bee94885ab34028c5ae69cbd
+        - uuid: b2f86be54d184d16b25ea6c2fb977cd8
           name: 'DNS {$WANQ.DNS.DOMAIN}: resolution time'
           type: DEPENDENT
           key: wanq.dns.time
@@ -80,7 +80,7 @@ zabbix_export:
             - tag: component
               value: dns
           triggers:
-            - uuid: 91449e281e424d768ccee4b7101c6c21
+            - uuid: 77f200e9aaa34ba4bbc5576a778d486d
               expression: 'avg(/pfSense WAN Quality/wanq.dns.time,5m)>{$WANQ.DNS.WARN} and count(/pfSense WAN Quality/wanq.dns.time,5m)>=4'
               recovery_mode: RECOVERY_EXPRESSION
               recovery_expression: 'avg(/pfSense WAN Quality/wanq.dns.time,5m)<{$WANQ.DNS.WARN}*0.6'
@@ -91,7 +91,7 @@ zabbix_export:
                 - name: 'pfSense DNS failing ({$WANQ.DNS.DOMAIN})'
                   expression: 'count(/pfSense WAN Quality/wanq.dns.success,#3,"eq",0)=3'
                   recovery_expression: 'count(/pfSense WAN Quality/wanq.dns.success,#2,"eq",1)=2'
-        - uuid: fc640160fdb54654b739eb408839d032
+        - uuid: 8d389c6145954298ab308c4a281e00fd
           name: 'Gateways: raw data (JSON)'
           key: wanq.gw.raw
           delay: 30s
@@ -105,12 +105,12 @@ zabbix_export:
             - tag: component
               value: raw
           triggers:
-            - uuid: f6349bdd1fbd4f61addce61a6c05f15c
+            - uuid: 0ac7d0cc6ee640e9a7b26c884e004342
               expression: 'nodata(/pfSense WAN Quality/wanq.gw.raw,5m)=1'
               name: 'pfSense: WAN quality collection has no data'
               priority: WARNING
       discovery_rules:
-        - uuid: 9be7143fd3614338b5119cf3fe30f1fb
+        - uuid: 41982511358d4a0e9919e758d0497374
           name: 'Gateway discovery (dpinger)'
           type: DEPENDENT
           key: wanq.gw.discovery
@@ -124,7 +124,7 @@ zabbix_export:
                 operator: NOT_MATCHES_REGEX
           enabled_lifetime_type: DISABLE_NEVER
           item_prototypes:
-            - uuid: abc4854d11c6434e830e50cc8ffca5bb
+            - uuid: 796e00bbafdd4c1996ce71dd38963010
               name: 'Link {#GW.DESCR}: download traffic'
               key: 'net.if.in["{#GW.IF}",bytes]'
               history: 30d
@@ -138,7 +138,7 @@ zabbix_export:
                 - tag: gateway
                   value: '{#GW.NAME}'
               trigger_prototypes:
-                - uuid: 429a02a4023346dc847bac4186e61d66
+                - uuid: 489ee06046cf4aedb1687ebc13cde85c
                   expression: 'avg(/pfSense WAN Quality/net.if.in["{#GW.IF}",bytes],10m)>{$WANQ.BW.MBPS:"{#GW.NAME}"}*10000*{$WANQ.BW.UTIL.MAX}'
                   recovery_mode: RECOVERY_EXPRESSION
                   recovery_expression: 'avg(/pfSense WAN Quality/net.if.in["{#GW.IF}",bytes],10m)<{$WANQ.BW.MBPS:"{#GW.NAME}"}*10000*({$WANQ.BW.UTIL.MAX}-10)'
@@ -152,7 +152,7 @@ zabbix_export:
                   tags:
                     - tag: gateway
                       value: '{#GW.NAME}'
-            - uuid: cf8915131a9e48c2ac304e160834ae70
+            - uuid: 5c75bb43e0b34465a9b9f8f8d769016d
               name: 'Link {#GW.DESCR}: upload traffic'
               key: 'net.if.out["{#GW.IF}",bytes]'
               history: 30d
@@ -165,7 +165,23 @@ zabbix_export:
               tags:
                 - tag: gateway
                   value: '{#GW.NAME}'
-            - uuid: ff349557a0f541f592bfdbaee463438f
+              trigger_prototypes:
+                - uuid: 2ef2d2efc7a74978be92526d7a0adbe6
+                  expression: '{$WANQ.BW.UP.MBPS:"{#GW.NAME}"}>0 and avg(/pfSense WAN Quality/net.if.out["{#GW.IF}",bytes],10m)>{$WANQ.BW.UP.MBPS:"{#GW.NAME}"}*10000*{$WANQ.BW.UTIL.MAX}'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: 'avg(/pfSense WAN Quality/net.if.out["{#GW.IF}",bytes],10m)<{$WANQ.BW.UP.MBPS:"{#GW.NAME}"}*10000*({$WANQ.BW.UTIL.MAX}-10)'
+                  name: 'Link {#GW.DESCR} upload saturated ({#GW.NAME})'
+                  opdata: 'Average upload 10 min: {ITEM.VALUE1}'
+                  priority: AVERAGE
+                  description: 'Upload above the configured share of the contracted upload. A full upload slows down everything, including browsing.'
+                  dependencies:
+                    - name: 'Link {#GW.DESCR} down ({#GW.NAME})'
+                      expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"eq",2)=2'
+                      recovery_expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"ne",2)=2'
+                  tags:
+                    - tag: gateway
+                      value: '{#GW.NAME}'
+            - uuid: c853f2db4b2a4c789a5b6a86d728f4a0
               name: 'Link {#GW.DESCR}: state changes in 15 min'
               type: CALCULATED
               key: 'wanq.gw.flaps["{#GW.NAME}"]'
@@ -175,7 +191,7 @@ zabbix_export:
                 - tag: gateway
                   value: '{#GW.NAME}'
               trigger_prototypes:
-                - uuid: 5dc25a225dae440fada577096b77879a
+                - uuid: a39354e5aa7845ec8f61ba3a3395e8b6
                   expression: 'last(/pfSense WAN Quality/wanq.gw.flaps["{#GW.NAME}"])>={$WANQ.FLAP.CHANGES:"{#GW.NAME}"}'
                   recovery_mode: RECOVERY_EXPRESSION
                   recovery_expression: 'last(/pfSense WAN Quality/wanq.gw.flaps["{#GW.NAME}"])=0'
@@ -189,7 +205,7 @@ zabbix_export:
                   tags:
                     - tag: gateway
                       value: '{#GW.NAME}'
-            - uuid: c268da09a73348648ee2eed07d758db1
+            - uuid: 8102cc128efa4470ad1ae3f320348c66
               name: 'Link {#GW.DESCR}: jitter (latency std dev)'
               type: DEPENDENT
               key: 'wanq.gw.jitter["{#GW.NAME}"]'
@@ -210,7 +226,7 @@ zabbix_export:
                 - tag: gateway
                   value: '{#GW.NAME}'
               trigger_prototypes:
-                - uuid: abc004a4bb1d4d3788490ab1e05eac91
+                - uuid: c660f9fa878245f09c82699a1b8f694a
                   expression: 'avg(/pfSense WAN Quality/wanq.gw.jitter["{#GW.NAME}"],5m)>{$WANQ.JITTER.WARN:"{#GW.NAME}"} and count(/pfSense WAN Quality/wanq.gw.jitter["{#GW.NAME}"],5m)>=8'
                   recovery_mode: RECOVERY_EXPRESSION
                   recovery_expression: 'avg(/pfSense WAN Quality/wanq.gw.jitter["{#GW.NAME}"],5m)<{$WANQ.JITTER.RECOVERY:"{#GW.NAME}"}'
@@ -224,7 +240,7 @@ zabbix_export:
                   tags:
                     - tag: gateway
                       value: '{#GW.NAME}'
-            - uuid: 610b550338ba4b938d1d575ca5aa3446
+            - uuid: 1b7ffad8583745edb163c41e6e04fc69
               name: 'Link {#GW.DESCR}: packet loss'
               type: DEPENDENT
               key: 'wanq.gw.loss["{#GW.NAME}"]'
@@ -245,7 +261,7 @@ zabbix_export:
                 - tag: gateway
                   value: '{#GW.NAME}'
               trigger_prototypes:
-                - uuid: 6b3505f8fcb0459bb5d0cec76ae9dd90
+                - uuid: 18cc9ba9111c469c9e71595b6f3df6a3
                   expression: 'avg(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)>{$WANQ.LOSS.CRIT:"{#GW.NAME}"} and count(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)>=8'
                   recovery_mode: RECOVERY_EXPRESSION
                   recovery_expression: 'avg(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)<{$WANQ.LOSS.RECOVERY:"{#GW.NAME}"}'
@@ -259,7 +275,7 @@ zabbix_export:
                   tags:
                     - tag: gateway
                       value: '{#GW.NAME}'
-                - uuid: c8cf84ba87984125856e902fae05c8c2
+                - uuid: a0a69b8be6f7435bb6bfb678876a4a2a
                   expression: 'avg(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)>{$WANQ.LOSS.WARN:"{#GW.NAME}"} and count(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)>=8'
                   recovery_mode: RECOVERY_EXPRESSION
                   recovery_expression: 'avg(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)<{$WANQ.LOSS.RECOVERY:"{#GW.NAME}"}'
@@ -276,7 +292,7 @@ zabbix_export:
                   tags:
                     - tag: gateway
                       value: '{#GW.NAME}'
-            - uuid: 1eae1436cee94ba98262071b665407a7
+            - uuid: 04728c73924d4156978adce9a96f7f00
               name: 'Link {#GW.DESCR}: latency'
               type: DEPENDENT
               key: 'wanq.gw.rtt["{#GW.NAME}"]'
@@ -297,7 +313,7 @@ zabbix_export:
                 - tag: gateway
                   value: '{#GW.NAME}'
               trigger_prototypes:
-                - uuid: 01e9f79f74f94506ae2c5de4bc79c026
+                - uuid: 4986dad0b2684d71a9fdb0f09d164a0e
                   expression: 'avg(/pfSense WAN Quality/wanq.gw.rtt["{#GW.NAME}"],5m)>{$WANQ.RTT.WARN:"{#GW.NAME}"} and count(/pfSense WAN Quality/wanq.gw.rtt["{#GW.NAME}"],5m)>=8'
                   recovery_mode: RECOVERY_EXPRESSION
                   recovery_expression: 'avg(/pfSense WAN Quality/wanq.gw.rtt["{#GW.NAME}"],5m)<{$WANQ.RTT.RECOVERY:"{#GW.NAME}"}'
@@ -311,7 +327,7 @@ zabbix_export:
                   tags:
                     - tag: gateway
                       value: '{#GW.NAME}'
-            - uuid: 6f3f36bf970c491b9f72e9b31cc7388e
+            - uuid: aa9bb82367a249849059632735d7747e
               name: 'Link {#GW.DESCR}: state'
               type: DEPENDENT
               key: 'wanq.gw.state["{#GW.NAME}"]'
@@ -332,7 +348,7 @@ zabbix_export:
                 - tag: gateway
                   value: '{#GW.NAME}'
               trigger_prototypes:
-                - uuid: 267e7e3395c047f99e0bb91fe9d5b3b4
+                - uuid: 4401b9342dc3460aa0c5bd62d2a9e8bc
                   expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"eq",2)=2'
                   recovery_mode: RECOVERY_EXPRESSION
                   recovery_expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"ne",2)=2'
@@ -343,7 +359,7 @@ zabbix_export:
                   tags:
                     - tag: gateway
                       value: '{#GW.NAME}'
-            - uuid: 64a07cc88fa047caa1cbdbb88847808a
+            - uuid: 9e838910210248e99b8b6796fa7927ce
               name: 'Link {#GW.DESCR}: HTTPS probe error'
               type: DEPENDENT
               key: 'wanq.link.https.error["{#GW.NAME}"]'
@@ -358,7 +374,7 @@ zabbix_export:
               tags:
                 - tag: gateway
                   value: '{#GW.NAME}'
-            - uuid: e45aba7b38304967a340795bccd93845
+            - uuid: 1cb4f09d499f428e9b7e9338b8496658
               name: 'Link {#GW.DESCR}: HTTPS probe success'
               type: DEPENDENT
               key: 'wanq.link.https.success["{#GW.NAME}"]'
@@ -373,7 +389,7 @@ zabbix_export:
                 - tag: gateway
                   value: '{#GW.NAME}'
               trigger_prototypes:
-                - uuid: d4b68efa1bca4de88be44a416ab415a4
+                - uuid: fbfe4c53b33f4734a6cddc29a003d52d
                   expression: 'count(/pfSense WAN Quality/wanq.link.https.success["{#GW.NAME}"],#3,"eq",0)=3'
                   recovery_mode: RECOVERY_EXPRESSION
                   recovery_expression: 'count(/pfSense WAN Quality/wanq.link.https.success["{#GW.NAME}"],#2,"eq",1)=2'
@@ -386,7 +402,7 @@ zabbix_export:
                   tags:
                     - tag: gateway
                       value: '{#GW.NAME}'
-            - uuid: efba1c99e0f24d2eb504014789dd5104
+            - uuid: 5279596d07054de5ae7937985cacfdb8
               name: 'Link {#GW.DESCR}: HTTPS probe TCP connect'
               type: DEPENDENT
               key: 'wanq.link.https.tcp["{#GW.NAME}"]'
@@ -406,7 +422,7 @@ zabbix_export:
               tags:
                 - tag: gateway
                   value: '{#GW.NAME}'
-            - uuid: 54e27fa171e541769e8c3ecc5e0f1f5a
+            - uuid: 8ef2b5d767174d5aaa11a96a07fa582a
               name: 'Link {#GW.DESCR}: HTTPS probe total time'
               type: DEPENDENT
               key: 'wanq.link.https.time["{#GW.NAME}"]'
@@ -426,7 +442,7 @@ zabbix_export:
               tags:
                 - tag: gateway
                   value: '{#GW.NAME}'
-            - uuid: 9f345e9d35c84ed7a5850ea827183768
+            - uuid: 1a8dedb9137341479843d40b10464917
               name: 'Link {#GW.DESCR}: HTTPS probe (JSON)'
               key: 'wanq.link.https[{#GW.NAME},{$WANQ.HTTPS.HOST}]'
               history: 1d
@@ -438,7 +454,7 @@ zabbix_export:
               tags:
                 - tag: gateway
                   value: '{#GW.NAME}'
-            - uuid: aa10b05927c844efbb24d7683de37d37
+            - uuid: 0677db31290542ac822fee8afc25618e
               name: 'Link {#GW.DESCR}: measured throughput'
               type: DEPENDENT
               key: 'wanq.link.speed.mbps["{#GW.NAME}"]'
@@ -459,7 +475,7 @@ zabbix_export:
                 - tag: gateway
                   value: '{#GW.NAME}'
               trigger_prototypes:
-                - uuid: f6cd47a6f75243c4b5960b05db4e3d7c
+                - uuid: 58ee037a81914aa793adcd0630973ae6
                   expression: 'count(/pfSense WAN Quality/wanq.link.speed.mbps["{#GW.NAME}"],#2,"lt",{$WANQ.SPEED.MIN:"{#GW.NAME}"})=2'
                   recovery_mode: RECOVERY_EXPRESSION
                   recovery_expression: 'last(/pfSense WAN Quality/wanq.link.speed.mbps["{#GW.NAME}"])>{$WANQ.SPEED.RECOVERY:"{#GW.NAME}"}'
@@ -474,7 +490,7 @@ zabbix_export:
                   tags:
                     - tag: gateway
                       value: '{#GW.NAME}'
-            - uuid: 8b78775388734309b6d846a2a8c6fcff
+            - uuid: 97a99140fe2b4a6cb98068edddcfcdef
               name: 'Link {#GW.DESCR}: throughput test success'
               type: DEPENDENT
               key: 'wanq.link.speed.success["{#GW.NAME}"]'
@@ -488,7 +504,7 @@ zabbix_export:
               tags:
                 - tag: gateway
                   value: '{#GW.NAME}'
-            - uuid: 6fd134c247ce4632889173e9234f5469
+            - uuid: fa506b9dfbf14937b8c9dac4966579ed
               name: 'Link {#GW.DESCR}: throughput test (JSON)'
               key: 'wanq.link.speed[{#GW.NAME},{$WANQ.SPEED.BYTES},{$WANQ.SPEED.INTERVAL}]'
               delay: 5m
@@ -520,9 +536,12 @@ zabbix_export:
         - macro: '{$WANQ.BW.MBPS}'
           value: '200'
           description: 'Contracted download bandwidth (Mb/s). Supports gateway-name context.'
+        - macro: '{$WANQ.BW.UP.MBPS}'
+          value: '0'
+          description: 'Contracted upload bandwidth (Mb/s). 0 disables the upload saturation alert. Supports gateway-name context.'
         - macro: '{$WANQ.BW.UTIL.MAX}'
           value: '80'
-          description: 'Bandwidth usage % over 10 min for the saturation alert.'
+          description: 'Bandwidth usage % over 10 min for the saturation alerts.'
         - macro: '{$WANQ.DNS.DOMAIN}'
           value: cloudflare.com
           description: 'Domain queried by the DNS test.'
@@ -581,7 +600,7 @@ zabbix_export:
           value: '10'
           description: 'Throughput (Mb/s) that closes the throttled-link alert.'
       valuemaps:
-        - uuid: 2b55dfee89314af19d80cb8d7a323d8f
+        - uuid: 9c97319131384f199db469216dec36b0
           name: 'WAN gateway state'
           mappings:
             - value: '0'

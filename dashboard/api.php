@@ -4,6 +4,9 @@ require_once __DIR__ . '/lib.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
+// Demo mode: serves the anonymised snapshot in demo/ (no login, no Zabbix access). Disable with 'allow_demo' => false.
+if (!empty($_GET['demo']) && !empty($CFG['allow_demo'])) { serve_demo(); exit; }
+
 $tok = auth();
 if (!$tok) { http_response_code(401); echo json_encode(['error' => 'login']); exit; }
 session_write_close();
@@ -46,6 +49,10 @@ function summary(string $tok): array {
             'wanq.link.speed.mbps[', 'net.if.in["', 'net.if.out["', 'wanq.dns.success']],
         'searchByAny' => true], $tok);
 
+    // Contracted bandwidth comes from the template/host macros, so Zabbix stays the single source of truth.
+    $macros = macro_index(zapi('usermacro.get', ['hostids' => $hids, 'output' => ['hostid', 'macro', 'value']], $tok),
+                          zapi('usermacro.get', ['templateids' => $tpl[0]['templateid'], 'output' => ['macro', 'value']], $tok));
+
     $byHost = []; $hist = ['0' => [], '3' => []];
     foreach ($items as $i) {
         $byHost[$i['hostid']][$i['key_']] = $i;
@@ -83,6 +90,8 @@ function summary(string $tok): array {
             $sc = score($m);
             $links[] = $m + $sc + [
                 'name' => $n,
+                'bw_down_mbps' => macro_value($macros, $h['hostid'], '{$WANQ.BW.MBPS}', $n, (float)$CFG['bw_mbps']),
+                'bw_up_mbps'   => macro_value($macros, $h['hostid'], '{$WANQ.BW.UP.MBPS}', $n, 0.0),
                 // label: interface description > gateway description (if set) > technical name
                 'label' => (($f = trim((string)($g['iface_descr'] ?? ''))) !== '') ? $f
                     : ((($d = trim((string)($g['descr'] ?? ''))) !== '' && !preg_match('/^Interface .* Gateway$/i', $d)) ? $d : $n),
@@ -133,9 +142,11 @@ function summary(string $tok): array {
                 $tips[] = [2, "{$l['label']} HTTPS access failing (" . round($l['https_rate'] * 100) . "% ok)"];
             if ($l['jitter'] !== null && $l['jitter'] >= 20)
                 $tips[] = [$l['is_active'] ? 2 : 4, "High jitter on $role {$l['label']}: video calls may suffer"];
-            $bw = (float)$CFG['bw_mbps'] * 1e6;
-            if ($l['is_active'] && $l['rx_bps'] !== null && $l['rx_bps'] > 0.8 * $bw)
-                $tips[] = [2, "{$l['label']} close to its bandwidth limit"];
+            $util = (float)$CFG['bw_util_tip'];
+            if ($l['bw_down_mbps'] > 0 && $l['rx_bps'] !== null && $l['rx_bps'] > $util * $l['bw_down_mbps'] * 1e6)
+                $tips[] = [2, "{$l['label']} download close to its limit ({$l['bw_down_mbps']} Mb/s)"];
+            if ($l['bw_up_mbps'] > 0 && $l['tx_bps'] !== null && $l['tx_bps'] > $util * $l['bw_up_mbps'] * 1e6)
+                $tips[] = [2, "{$l['label']} upload close to its limit ({$l['bw_up_mbps']} Mb/s)"];
         }
         if ($active !== null && $best !== null && $best !== $active
             && $links[$best]['score'] - $links[$active]['score'] >= $CFG['score']['better_margin'])
@@ -187,4 +198,41 @@ function detail(string $tok, string $hid): array {
         $series[$metric][$gw] = $pts;
     }
     return ['hostid' => $hid, 'series' => $series, 'availability' => $avail, 'hours' => $CFG['chart_hours']];
+}
+
+/* Macro lookup with Zabbix precedence: host+context > template+context > host > template > default. */
+function macro_index(array $hostMacros, array $tplMacros): array {
+    $idx = ['host' => [], 'tpl' => []];
+    $parse = function (string $m): array {
+        if (preg_match('/^\{\$([A-Z0-9_.]+)(?::"?(.*?)"?)?\}$/', $m, $x)) return ['{$' . $x[1] . '}', $x[2] ?? null];
+        return [$m, null];
+    };
+    foreach ($hostMacros as $m) { [$n, $c] = $parse($m['macro']); $idx['host'][$m['hostid']][$n][$c ?? ''] = $m['value']; }
+    foreach ($tplMacros as $m)  { [$n, $c] = $parse($m['macro']); $idx['tpl'][$n][$c ?? ''] = $m['value']; }
+    return $idx;
+}
+function macro_value(array $idx, string $hostid, string $name, string $ctx, float $default): float {
+    $h = $idx['host'][$hostid][$name] ?? []; $t = $idx['tpl'][$name] ?? [];
+    foreach ([$h[$ctx] ?? null, $t[$ctx] ?? null, $h[''] ?? null, $t[''] ?? null] as $v)
+        if ($v !== null && is_numeric($v)) return (float)$v;
+    return $default;
+}
+
+function serve_demo(): void {
+    $dir = __DIR__ . '/demo';
+    if (($_GET['mode'] ?? 'summary') === 'detail') {
+        $hid = preg_replace('/\D/', '', (string)($_GET['hostid'] ?? ''));
+        $d = json_decode((string)@file_get_contents("$dir/detail_$hid.json"), true);
+        if (!is_array($d)) { http_response_code(404); echo json_encode(['error' => 'not found']); return; }
+        $shift = (time() - (int)($d['snapshot_ts'] ?? time())) * 1000;   // make the charts end "now"
+        foreach ($d['series'] as &$byGw) foreach ($byGw as &$pts) foreach ($pts as &$p) $p[0] += $shift;
+        unset($byGw, $pts, $p);
+        echo json_encode($d);
+        return;
+    }
+    global $CFG;
+    $s = json_decode((string)file_get_contents("$dir/summary.json"), true);
+    $s['ts'] = time();
+    $s['cfg'] = ['tiles' => $CFG['tiles_per_page'], 'rotate' => $CFG['rotate_seconds'], 'refresh' => $CFG['refresh_seconds']];
+    echo json_encode($s);
 }

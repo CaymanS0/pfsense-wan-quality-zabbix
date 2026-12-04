@@ -36,7 +36,8 @@ M = [  # macro, value, description
  ("{$WANQ.SPEED.BYTES}", "2000000", "Download size of the throughput test (bytes)."),
  ("{$WANQ.SPEED.INTERVAL}", "30", "Minimum interval between throughput tests (minutes)."),
  ("{$WANQ.BW.MBPS}", "200", "Contracted download bandwidth (Mb/s). Supports gateway-name context."),
- ("{$WANQ.BW.UTIL.MAX}", "80", "Bandwidth usage % over 10 min for the saturation alert."),
+ ("{$WANQ.BW.UP.MBPS}", "0", "Contracted upload bandwidth (Mb/s). 0 disables the upload saturation alert. Supports gateway-name context."),
+ ("{$WANQ.BW.UTIL.MAX}", "80", "Bandwidth usage % over 10 min for the saturation alerts."),
  ("{$WANQ.HTTPS.HOST}", "speed.cloudflare.com", "Host for the per-link HTTPS probe (path /cdn-cgi/trace)."),
  ("{$WANQ.DNS.SERVER}", "127.0.0.1", "IP where the pfSense resolver listens."),
  ("{$WANQ.DNS.PORT}", "53", "Resolver port."),
@@ -170,6 +171,7 @@ FLAP = k('wanq.gw.flaps["{#GW.NAME}"]')
 HOK = k('wanq.link.https.success["{#GW.NAME}"]')
 SPD = k('wanq.link.speed.mbps["{#GW.NAME}"]')
 IN = k('net.if.in["{#GW.IF}",bytes]')
+OUT = k('net.if.out["{#GW.IF}",bytes]')
 C = ':"{#GW.NAME}"'
 
 def tp(desc, expr, prio, rec=None, opdata="", comments=""):
@@ -206,7 +208,12 @@ t_sat = tp("Link {#GW.DESCR} saturated ({#GW.NAME})",
 t_https = tp("Link {#GW.DESCR}: HTTPS probe failing ({#GW.NAME})",
     "count(%s,#3,\"eq\",0)=3" % HOK, 3, "count(%s,#2,\"eq\",1)=2" % HOK)
 
-for t in (t_flap, t_lossc, t_rtt, t_jit, t_slow, t_sat, t_https):
+t_satup = tp("Link {#GW.DESCR} upload saturated ({#GW.NAME})",
+    "{$WANQ.BW.UP.MBPS%s}>0 and avg(%s,10m)>{$WANQ.BW.UP.MBPS%s}*10000*{$WANQ.BW.UTIL.MAX}" % (C, OUT, C), 3,
+    "avg(%s,10m)<{$WANQ.BW.UP.MBPS%s}*10000*({$WANQ.BW.UTIL.MAX}-10)" % (OUT, C), "Average upload 10 min: {ITEM.VALUE1}",
+    "Upload above the configured share of the contracted upload. A full upload slows down everything, including browsing.")
+
+for t in (t_flap, t_lossc, t_rtt, t_jit, t_slow, t_sat, t_satup, t_https):
     api("triggerprototype.update", {"triggerid": t, "dependencies": [{"triggerid": t_down}]})
 api("triggerprototype.update", {"triggerid": t_lossw, "dependencies": [{"triggerid": t_down}, {"triggerid": t_lossc}]})
 

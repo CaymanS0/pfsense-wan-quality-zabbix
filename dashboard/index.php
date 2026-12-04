@@ -12,7 +12,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: ./'); exit;
     } catch (Throwable $e) { $err = 'Invalid username or password'; }
 }
-if (!auth()): ?>
+$demo = !empty($_GET['demo']) && !empty($CFG['allow_demo']);
+if (!$demo && !auth()): ?>
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WAN Quality Board - login</title>
 <style>
@@ -35,12 +36,12 @@ button{width:100%;padding:12px;border:0;border-radius:8px;background:#3b82f6;col
 <style>
 :root{--bg:#0b1020;--card:#141a2e;--line:#232b47;--txt:#e6e9f2;--mut:#8a93ad;--g:#22c55e;--y:#eab308;--r:#ef4444;--a:#3b82f6}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:system-ui,Segoe UI,Roboto,sans-serif;overflow:hidden}
-#strip{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);height:58px;overflow:hidden}
+#strip{display:flex;gap:8px;flex-wrap:nowrap;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);height:58px;overflow:hidden}
 #strip .brand{font-weight:700;margin-right:10px;letter-spacing:.5px}
-.pill{display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:var(--card);font-size:14px;border:1px solid var(--line)}
+.pill{flex:none;display:flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:var(--card);font-size:14px;border:1px solid var(--line)}
 .pill.on{border-color:var(--a)}
 .dot{width:10px;height:10px;border-radius:50%}.green{background:var(--g)}.yellow{background:var(--y)}.red{background:var(--r)}
-#meta{margin-left:auto;color:var(--mut);font-size:13px;white-space:nowrap}#meta a{color:var(--mut)}
+#meta{margin-left:12px;flex:none;color:var(--mut);font-size:13px;white-space:nowrap}#meta a{color:var(--mut)}
 #grid{display:grid;gap:14px;padding:14px;height:calc(100% - 58px)}
 .tile{background:var(--card);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;border:2px solid var(--line);min-height:0}
 .tile.red{border-color:var(--r);box-shadow:0 0 24px #ef444455}.tile.yellow{border-color:var(--y)}
@@ -58,7 +59,7 @@ button{width:100%;padding:12px;border:0;border-radius:8px;background:#3b82f6;col
 .charts{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
 .ch{position:relative;min-height:0}.ch span{position:absolute;top:-2px;left:40px;font-size:12px;color:var(--mut)}
 </style></head><body>
-<div id="strip"><span class="brand">WAN QUALITY</span><span id="pills" style="display:flex;gap:8px;flex-wrap:wrap"></span>
+<div id="strip"><span class="brand">WAN QUALITY</span><span id="pills" style="display:flex;gap:8px;flex-wrap:nowrap;overflow:hidden;flex:1;min-width:0"></span>
 <span id="meta"></span></div>
 <div id="grid"></div>
 <script>
@@ -67,11 +68,12 @@ let data=null,page=0,charts=[],cfg={tiles:4,rotate:20,refresh:60};
 const fmt=(v,d=1)=>v==null?'–':(+v).toFixed(d);
 const bps=v=>v==null?'–':v>=1e6?(v/1e6).toFixed(1)+' Mb/s':(v/1e3).toFixed(0)+' kb/s';
 const col=s=>s>=80?'var(--g)':s>=50?'var(--y)':'var(--r)';
-async function j(u){const r=await fetch(u,{cache:'no-store'});if(r.status===401){location.reload();throw 0}return r.json()}
+const DEMO=<?= $demo ? 'true' : 'false' ?>;
+async function j(u){if(DEMO)u+='&demo=1';const r=await fetch(u,{cache:'no-store'});if(r.status===401){location.reload();throw 0}return r.json()}
 async function load(){try{data=await j('api.php?mode=summary');cfg=data.cfg||cfg;pills();}catch(e){}}
 function pills(){
   document.getElementById('pills').innerHTML=data.clients.map(c=>`<span class="pill" data-h="${c.hostid}"><span class="dot ${c.level}"></span>${c.name}</span>`).join('');
-  document.getElementById('meta').innerHTML=`updated ${new Date(data.ts*1000).toLocaleTimeString()} · <a href="?logout">logout</a>`;
+  document.getElementById('meta').innerHTML=`updated ${new Date(data.ts*1000).toLocaleTimeString()} ${DEMO?'· demo data':'· <a href="?logout">logout</a>'}`;
 }
 function pages(){
   // problem clients stay pinned; the rest rotate through the remaining tiles
@@ -88,7 +90,7 @@ function linkHtml(l,c){
   <div class="sc" style="color:${col(l.score)}">${l.score}</div>
   <div class="mx"><span>lat <b>${fmt(l.rtt)} ms</b></span><span>jitter <b>${fmt(l.jitter)} ms</b></span><span>loss <b>${fmt(l.loss)}%</b></span>
   <span>throughput <b>${fmt(l.speed,0)} Mb/s</b></span><span>HTTPS <b>${l.https_rate==null?'–':Math.round(l.https_rate*100)+'%'}</b></span>
-  <span>now <b>↓ ${bps(l.rx_bps)} ↑ ${bps(l.tx_bps)}</b></span>${l.why.length?`<span class="why">${l.why.join(', ')}</span>`:''}</div></div>`;
+  <span>now <b>↓ ${bps(l.rx_bps)}${l.bw_down_mbps?' / '+l.bw_down_mbps+'M':''} ↑ ${bps(l.tx_bps)}${l.bw_up_mbps?' / '+l.bw_up_mbps+'M':''}</b></span>${l.why.length?`<span class="why">${l.why.join(', ')}</span>`:''}</div></div>`;
 }
 async function render(){
   if(!data||!data.clients.length) return;

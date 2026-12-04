@@ -21,6 +21,20 @@ const WANQ_CACHE_DIR  = '/tmp';
 const WANQ_SPEED_URL  = 'https://speed.cloudflare.com/__down?bytes=%d';
 const WANQ_HTTPS_PATH = '/cdn-cgi/trace';
 
+/* Optional overrides in /conf/zabbix/wan_quality.conf (INI), e.g.:
+ *   speed_url  = "https://speed.example.net/file?bytes=%d"   ; %d = bytes requested
+ *   https_path = "/cdn-cgi/trace"
+ */
+function wanq_cfg(string $key, string $default): string {
+    static $ini = null;
+    if ($ini === null) {
+        $f = __DIR__ . '/wan_quality.conf';
+        $ini = is_file($f) ? (parse_ini_file($f, false, INI_SCANNER_RAW) ?: []) : [];
+    }
+    $v = isset($ini[$key]) ? trim((string)$ini[$key], " \"'") : '';
+    return $v !== '' ? $v : $default;
+}
+
 function out(array $data): never {
     echo json_encode($data, JSON_UNESCAPED_SLASHES), PHP_EOL;
     exit(0);
@@ -165,7 +179,7 @@ function mode_https(string $gwName, string $host): void {
     $g = find_gw($gwName);
     $j = curl_json(['-q', '-s', '-o', '/dev/null', '--noproxy', '*', '--proto', '=https',
         '--interface', $g['source_ip'], '--connect-timeout', '4', '--max-time', '8',
-        '-w', '%{json}', 'https://' . $host . WANQ_HTTPS_PATH]);
+        '-w', '%{json}', 'https://' . $host . wanq_cfg('https_path', WANQ_HTTPS_PATH)]);
     $keep = ['exitcode', 'errormsg', 'http_code', 'time_namelookup', 'time_connect',
              'time_appconnect', 'time_starttransfer', 'time_total', 'local_ip', 'remote_ip'];
     $res = ['gateway' => $gwName, 'source_ip' => $g['source_ip']];
@@ -208,7 +222,7 @@ function mode_speedrun(string $gwName, int $bytes): void {
         } else {
             $j = curl_json(['-q', '-s', '-o', '/dev/null', '--noproxy', '*', '--proto', '=https',
                 '--interface', $g['source_ip'], '--connect-timeout', '5', '--max-time', '20',
-                '-w', '%{json}', sprintf(WANQ_SPEED_URL, $bytes)]);
+                '-w', '%{json}', sprintf(wanq_cfg('speed_url', WANQ_SPEED_URL), $bytes)]);
             $res['source_ip']     = $g['source_ip'];
             $res['exitcode']      = $j['exitcode'] ?? null;
             $res['errormsg']      = $j['errormsg'] ?? ($j['error'] ?? null);

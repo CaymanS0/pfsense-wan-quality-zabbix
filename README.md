@@ -18,6 +18,10 @@ The usual pfSense templates for Zabbix tell you whether a gateway is online and 
 
 This project adds those answers on top of what you already have. It does not replace the official templates; it runs alongside them.
 
+![WAN Quality Board](docs/board.png)
+
+*The board with anonymised data from a real deployment. Clients with problems are pinned first; each link gets a score, ACTIVE/BEST badges and a suggestion.*
+
 ## What you get
 
 **Collection (pfSense + Zabbix template)**
@@ -28,7 +32,7 @@ This project adds those answers on top of what you already have. It does not rep
 - **Per-WAN HTTPS probe** and **lightweight throughput test**, sent with `curl --interface <WAN IP>`, so each link is tested on its own, **including idle backup links**.
 - The throughput test runs in the background with a cache, so it works on old agents (6.0/6.4) without hitting agent timeouts.
 - **Active link detection** from the gateway group tiers (failover and load balance).
-- WAN traffic per link and a saturation alert based on the contracted bandwidth.
+- WAN traffic per link, with download and upload saturation alerts based on the contracted bandwidth.
 - Local DNS resolver check.
 - Trigger dependencies: when a link is down you get one "link down" alert, not a cascade.
 
@@ -40,7 +44,9 @@ This project adds those answers on top of what you already have. It does not rep
 - **Actionable suggestions**, such as "backup has no internet: check modem/ISP" or "possible throttling: check billing/ISP".
 - 24 h latency and loss charts with the links overlaid, and 24 h availability per link.
 - Sign-in with Zabbix credentials (read through the Zabbix API, no separate user database).
+- Contracted bandwidth is read from the Zabbix macros, so Zabbix stays the single source of truth.
 - New firewalls appear automatically once the template is linked.
+- A demo mode (`?demo=1`) with an anonymised sample, to try the board without a Zabbix server.
 
 ```
  pfSense (each client)                    Zabbix server                       Wall TV / browser
@@ -84,7 +90,7 @@ This project adds those answers on top of what you already have. It does not rep
   ZABBIX_URL=https://zabbix.example.com/api_jsonrpc.php ZABBIX_TOKEN=xxxx python3 build_template.py
   ```
 - Link **pfSense WAN Quality** to your pfSense hosts. It works next to the official templates.
-- Set `{$WANQ.BW.MBPS}` per host, or per gateway with context (for example `{$WANQ.BW.MBPS:"WAN_DHCP"}`), to the contracted bandwidth.
+- Set the contracted bandwidth per host, or per gateway with context: `{$WANQ.BW.MBPS}` for download and `{$WANQ.BW.UP.MBPS}` for upload, for example `{$WANQ.BW.MBPS:"WAN_DHCP"}` = 500. The upload alert stays off while the upload macro is 0.
 
 ### 3. The board
 
@@ -95,7 +101,7 @@ sudo cp dashboard/apache-wan-board.conf /etc/apache2/conf-available/
 sudo a2enconf apache-wan-board && sudo systemctl reload apache2
 ```
 
-Open `https://<your-zabbix-host>/wan-board` and sign in with a Zabbix user. For a wall TV, create a read-only Zabbix user with auto-logout disabled. Adjust `dashboard/config.php` to taste: tiles per screen, rotation time, host prefix to hide (for example `[FW] `), hosts to exclude and score weights.
+Open `https://<your-zabbix-host>/wan-board` and sign in with a Zabbix user. To try it first, open `/wan-board/?demo=1`. It shows the anonymised sample from `dashboard/demo/` without logging in. Set `'allow_demo' => false` in `config.php` to turn this off. For a wall TV, create a read-only Zabbix user with auto-logout disabled. Adjust `dashboard/config.php` to taste: tiles per screen, rotation time, host prefix to hide (for example `[FW] `), hosts to exclude and score weights.
 
 ## Macros
 
@@ -108,7 +114,8 @@ Open `https://<your-zabbix-host>/wan-board` and sign in with a Zabbix user. For 
 | `{$WANQ.FLAP.CHANGES}` | 4 | State changes in 15 min for the flapping alert |
 | `{$WANQ.SPEED.MIN}` / `{$WANQ.SPEED.RECOVERY}` | 5 / 10 | Throughput test (Mb/s) for the throttled-link alert |
 | `{$WANQ.SPEED.BYTES}` / `{$WANQ.SPEED.INTERVAL}` | 2000000 / 30 | Download size (bytes) and minimum interval (min) of the throughput test |
-| `{$WANQ.BW.MBPS}` / `{$WANQ.BW.UTIL.MAX}` | 200 / 80 | Contracted download (Mb/s) and usage % for the saturation alert |
+| `{$WANQ.BW.MBPS}` / `{$WANQ.BW.UP.MBPS}` | 200 / 0 | Contracted download and upload (Mb/s). Upload 0 = upload alert off |
+| `{$WANQ.BW.UTIL.MAX}` | 80 | Usage % over 10 min for the saturation alerts |
 | `{$WANQ.HTTPS.HOST}` | `speed.cloudflare.com` | Target of the per-link HTTPS probe (`/cdn-cgi/trace`) |
 | `{$WANQ.DNS.SERVER}` / `{$WANQ.DNS.PORT}` / `{$WANQ.DNS.DOMAIN}` | `127.0.0.1` / 53 / `cloudflare.com` | Local DNS check (use port 5353 for AdGuard Home, for example) |
 | `{$WANQ.DNS.WARN}` | 0.5 | Average resolution time (s) for the slow-DNS alert |
@@ -123,7 +130,7 @@ Every per-link macro accepts gateway-name context, for example `{$WANQ.SPEED.MIN
 | Link possibly throttled by the ISP (2 throughput tests below the minimum) | High |
 | Link flapping | Average |
 | Critical packet loss | Average |
-| Link saturated | Average |
+| Link saturated (download or upload) | Average |
 | HTTPS probe failing | Average |
 | pfSense DNS failing | Average |
 | High packet loss, high latency, high jitter | Warning |
@@ -145,7 +152,7 @@ All per-link alerts depend on "link down", so an outage produces a single alert.
 | HTTPS probe failures | proportional (max −30) |
 | Throughput test below 20 Mb/s | proportional (max −25) |
 
-Weights live in `dashboard/config.php`.
+Weights live in `dashboard/config.php`. They are a sensible starting point chosen by hand, not a statistically validated model: tune them to what your clients actually feel.
 
 **Active link.** The active link is the online (or degraded) member of the lowest tier in the gateway group. In load balance, several links are ACTIVE at once. With an older collector the board infers the active link from traffic and marks it `ACTIVE ~`.
 
@@ -155,11 +162,19 @@ Weights live in `dashboard/config.php`.
 
 - The collector is read-only: it never calls pfSense functions that change routes, and it works when the agent is not root.
 - Zabbix 7.4 JavaScript preprocessing cannot "discard value" on failure, so the template uses JavaScript followed by a JSONPath `$.v` step with discard.
-- Upload saturation is not alerted yet, and the HTTPS and throughput tests target Cloudflare only.
+- The HTTPS and throughput tests target Cloudflare by default. To use your own server, set `{$WANQ.HTTPS.HOST}` and copy `pfsense/wan_quality.conf.example` to `/conf/zabbix/wan_quality.conf` with your `speed_url`. (The URL lives on the firewall because agent parameters cannot carry `?`.)
 
 ## Screenshots
 
-See [`docs/`](docs/).
+| Board, page 2 of the rotation | Sign-in with Zabbix credentials |
+|---|---|
+| ![Board page 2](docs/board-page2.png) | ![Login](docs/login.png) |
+
+All names in the screenshots are fictitious; the metrics come from a real deployment.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

@@ -1,0 +1,26 @@
+name: lint
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: PHP syntax
+        run: for f in $(find . -name '*.php'); do php -l "$f" || exit 1; done
+      - name: Python syntax
+        run: python -m py_compile zabbix/*.py
+      - name: YAML and JSON
+        run: |
+          pip install pyyaml
+          python -c "import yaml; yaml.safe_load(open('zabbix/template_pfsense_wan_quality.yaml'))"
+          for f in dashboard/demo/*.json; do python -m json.tool "$f" > /dev/null || exit 1; done

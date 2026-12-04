@@ -1,0 +1,5 @@
+; Optional: copy to /conf/zabbix/wan_quality.conf to override the test targets.
+; speed_url  : throughput test URL; %d is replaced by the number of bytes ({$WANQ.SPEED.BYTES}).
+; https_path : path requested on {$WANQ.HTTPS.HOST} by the per-link HTTPS probe.
+;speed_url  = "https://speed.cloudflare.com/__down?bytes=%d"
+;https_path = "/cdn-cgi/trace"

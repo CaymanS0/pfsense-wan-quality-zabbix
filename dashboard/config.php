@@ -5,6 +5,7 @@ return [
     'template_name'  => 'pfSense WAN Quality',
     'host_prefix'    => '',             // prefix stripped from host names on screen, e.g. '[FW] '
     'exclude_hosts'  => [],             // exact Zabbix host names to hide
+    'allow_demo'     => true,           // index.php?demo=1 shows the anonymised sample in demo/ without login
 
     // Screen
     'tiles_per_page' => 4,              // clients per screen
@@ -12,7 +13,8 @@ return [
     'refresh_seconds'=> 60,             // data refresh
     'cache_seconds'  => 50,             // server-side cache (eases load on Zabbix)
     'chart_hours'    => 24,
-    'bw_mbps'        => 200,            // default contracted bandwidth (for the "close to limit" suggestion)
+    'bw_mbps'        => 200,            // fallback download bandwidth when the {$WANQ.BW.MBPS} macro is missing
+    'bw_util_tip'    => 0.8,            // share of the contracted bandwidth that triggers "close to its limit"
 
     // Link score 0-100 (window: last hour). Penalties:
     'score' => [

@@ -101,7 +101,7 @@ sudo cp dashboard/apache-wan-board.conf /etc/apache2/conf-available/
 sudo a2enconf apache-wan-board && sudo systemctl reload apache2
 ```
 
-Open `https://<your-zabbix-host>/wan-board` and sign in with a Zabbix user. To try it first, open `/wan-board/?demo=1`. It shows the anonymised sample from `dashboard/demo/` without logging in. Set `'allow_demo' => false` in `config.php` to turn this off. For a wall TV, create a read-only Zabbix user with auto-logout disabled. Adjust `dashboard/config.php` to taste: tiles per screen, rotation time, host prefix to hide (for example `[FW] `), hosts to exclude and score weights.
+Open `https://<your-zabbix-host>/wan-board` and sign in with a Zabbix user. To try it first, open `/wan-board/?demo=1`. It shows the anonymised sample from `dashboard/demo/` without logging in. Set `'allow_demo' => false` in `config.php` to turn this off. For a wall TV, create a read-only Zabbix user with auto-logout disabled. Serve the board over HTTPS: the session cookie is long-lived so a TV stays signed in, and it is only marked Secure on HTTPS. Failed logins are rate-limited by Zabbix itself. Adjust `dashboard/config.php` to taste: tiles per screen, rotation time, host prefix to hide (for example `[FW] `), hosts to exclude and score weights.
 
 ## Macros
 

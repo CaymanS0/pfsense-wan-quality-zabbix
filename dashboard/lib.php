@@ -3,7 +3,9 @@ declare(strict_types=1);
 $CFG = require __DIR__ . '/config.php';
 
 session_name('wanboard');
-session_set_cookie_params(['lifetime' => 86400 * 365, 'httponly' => true, 'samesite' => 'Lax']);
+$https = (($_SERVER['HTTPS'] ?? '') !== '' && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+// Long-lived session so a wall TV stays signed in; the cookie is HttpOnly and Secure when served over HTTPS.
+session_set_cookie_params(['lifetime' => 86400 * 365, 'httponly' => true, 'secure' => $https, 'samesite' => 'Lax']);
 ini_set('session.gc_maxlifetime', (string)(86400 * 365));
 session_start();
 

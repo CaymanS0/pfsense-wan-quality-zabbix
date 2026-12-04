@@ -1,0 +1,598 @@
+zabbix_export:
+  version: '7.4'
+  template_groups:
+    - uuid: e7688127dda14938a13cffa0c840493b
+      name: Templates/Network
+  templates:
+    - uuid: 538802e0be58416688bb2244d8e8842b
+      template: 'pfSense WAN Quality'
+      name: 'pfSense WAN Quality'
+      description: 'WAN link quality for pfSense: dpinger state/latency/jitter/loss, HTTPS probe and throughput test per WAN (curl --interface), WAN traffic and local DNS. Requires the Zabbix agent on pfSense, /conf/zabbix/wan_quality.php, /conf/zabbix/pfsense_dns_probe.php and the UserParameters from the README. Independent from other templates.'
+      groups:
+        - name: Templates/Network
+      items:
+        - uuid: 3787a0b90a364bccbe39f3f71a8c9ada
+          name: 'DNS {$WANQ.DNS.DOMAIN}: result (JSON)'
+          key: 'pfsense.dns.raw[{$WANQ.DNS.SERVER},{$WANQ.DNS.PORT},{$WANQ.DNS.DOMAIN}]'
+          history: 1d
+          value_type: TEXT
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var p=JSON.parse(value);if(p.schema_version!==1)throw ''invalid DNS JSON'';return value;'
+          tags:
+            - tag: component
+              value: dns
+        - uuid: b92c4a40acf64ac0a2fa99f8b8b8bb46
+          name: 'DNS {$WANQ.DNS.DOMAIN}: error'
+          type: DEPENDENT
+          key: wanq.dns.error
+          history: 7d
+          value_type: TEXT
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var p=JSON.parse(value);return p.error||''ok'';'
+          master_item:
+            key: 'pfsense.dns.raw[{$WANQ.DNS.SERVER},{$WANQ.DNS.PORT},{$WANQ.DNS.DOMAIN}]'
+          tags:
+            - tag: component
+              value: dns
+        - uuid: 288da7eb222d4646a0c1dd38882b916b
+          name: 'DNS {$WANQ.DNS.DOMAIN}: success'
+          type: DEPENDENT
+          key: wanq.dns.success
+          history: 30d
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.success
+          master_item:
+            key: 'pfsense.dns.raw[{$WANQ.DNS.SERVER},{$WANQ.DNS.PORT},{$WANQ.DNS.DOMAIN}]'
+          tags:
+            - tag: component
+              value: dns
+          triggers:
+            - uuid: d22bf3687ad141a380c4e7244f78681f
+              expression: 'count(/pfSense WAN Quality/wanq.dns.success,#3,"eq",0)=3'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: 'count(/pfSense WAN Quality/wanq.dns.success,#2,"eq",1)=2'
+              name: 'pfSense DNS failing ({$WANQ.DNS.DOMAIN})'
+              priority: AVERAGE
+        - uuid: 47034cf0bee94885ab34028c5ae69cbd
+          name: 'DNS {$WANQ.DNS.DOMAIN}: resolution time'
+          type: DEPENDENT
+          key: wanq.dns.time
+          history: 30d
+          value_type: FLOAT
+          units: s
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'try{var r=(function(value){var p=JSON.parse(value);if(p.success!==1)throw ''failed'';return p.elapsed;})(value);return JSON.stringify({v:r});}catch(e){return ''{}'';}'
+            - type: JSONPATH
+              parameters:
+                - $.v
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: 'pfsense.dns.raw[{$WANQ.DNS.SERVER},{$WANQ.DNS.PORT},{$WANQ.DNS.DOMAIN}]'
+          tags:
+            - tag: component
+              value: dns
+          triggers:
+            - uuid: 91449e281e424d768ccee4b7101c6c21
+              expression: 'avg(/pfSense WAN Quality/wanq.dns.time,5m)>{$WANQ.DNS.WARN} and count(/pfSense WAN Quality/wanq.dns.time,5m)>=4'
+              recovery_mode: RECOVERY_EXPRESSION
+              recovery_expression: 'avg(/pfSense WAN Quality/wanq.dns.time,5m)<{$WANQ.DNS.WARN}*0.6'
+              name: 'pfSense DNS slow ({$WANQ.DNS.DOMAIN})'
+              opdata: 'Average time: {ITEM.VALUE1}'
+              priority: WARNING
+              dependencies:
+                - name: 'pfSense DNS failing ({$WANQ.DNS.DOMAIN})'
+                  expression: 'count(/pfSense WAN Quality/wanq.dns.success,#3,"eq",0)=3'
+                  recovery_expression: 'count(/pfSense WAN Quality/wanq.dns.success,#2,"eq",1)=2'
+        - uuid: fc640160fdb54654b739eb408839d032
+          name: 'Gateways: raw data (JSON)'
+          key: wanq.gw.raw
+          delay: 30s
+          history: 1d
+          value_type: TEXT
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.gateways
+          tags:
+            - tag: component
+              value: raw
+          triggers:
+            - uuid: f6349bdd1fbd4f61addce61a6c05f15c
+              expression: 'nodata(/pfSense WAN Quality/wanq.gw.raw,5m)=1'
+              name: 'pfSense: WAN quality collection has no data'
+              priority: WARNING
+      discovery_rules:
+        - uuid: 9be7143fd3614338b5119cf3fe30f1fb
+          name: 'Gateway discovery (dpinger)'
+          type: DEPENDENT
+          key: wanq.gw.discovery
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#GW.NAME}'
+                value: '{$WANQ.GW.MATCHES}'
+              - macro: '{#GW.NAME}'
+                value: '{$WANQ.GW.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: abc4854d11c6434e830e50cc8ffca5bb
+              name: 'Link {#GW.DESCR}: download traffic'
+              key: 'net.if.in["{#GW.IF}",bytes]'
+              history: 30d
+              units: bps
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+              trigger_prototypes:
+                - uuid: 429a02a4023346dc847bac4186e61d66
+                  expression: 'avg(/pfSense WAN Quality/net.if.in["{#GW.IF}",bytes],10m)>{$WANQ.BW.MBPS:"{#GW.NAME}"}*10000*{$WANQ.BW.UTIL.MAX}'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: 'avg(/pfSense WAN Quality/net.if.in["{#GW.IF}",bytes],10m)<{$WANQ.BW.MBPS:"{#GW.NAME}"}*10000*({$WANQ.BW.UTIL.MAX}-10)'
+                  name: 'Link {#GW.DESCR} saturated ({#GW.NAME})'
+                  opdata: 'Average download 10 min: {ITEM.VALUE1}'
+                  priority: AVERAGE
+                  dependencies:
+                    - name: 'Link {#GW.DESCR} down ({#GW.NAME})'
+                      expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"eq",2)=2'
+                      recovery_expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"ne",2)=2'
+                  tags:
+                    - tag: gateway
+                      value: '{#GW.NAME}'
+            - uuid: cf8915131a9e48c2ac304e160834ae70
+              name: 'Link {#GW.DESCR}: upload traffic'
+              key: 'net.if.out["{#GW.IF}",bytes]'
+              history: 30d
+              units: bps
+              preprocessing:
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+            - uuid: ff349557a0f541f592bfdbaee463438f
+              name: 'Link {#GW.DESCR}: state changes in 15 min'
+              type: CALCULATED
+              key: 'wanq.gw.flaps["{#GW.NAME}"]'
+              history: 30d
+              params: 'changecount(//wanq.gw.state["{#GW.NAME}"],15m)'
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+              trigger_prototypes:
+                - uuid: 5dc25a225dae440fada577096b77879a
+                  expression: 'last(/pfSense WAN Quality/wanq.gw.flaps["{#GW.NAME}"])>={$WANQ.FLAP.CHANGES:"{#GW.NAME}"}'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: 'last(/pfSense WAN Quality/wanq.gw.flaps["{#GW.NAME}"])=0'
+                  name: 'Link {#GW.DESCR} flapping ({#GW.NAME})'
+                  opdata: 'Changes in 15 min: {ITEM.LASTVALUE1}'
+                  priority: AVERAGE
+                  dependencies:
+                    - name: 'Link {#GW.DESCR} down ({#GW.NAME})'
+                      expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"eq",2)=2'
+                      recovery_expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"ne",2)=2'
+                  tags:
+                    - tag: gateway
+                      value: '{#GW.NAME}'
+            - uuid: c268da09a73348648ee2eed07d758db1
+              name: 'Link {#GW.DESCR}: jitter (latency std dev)'
+              type: DEPENDENT
+              key: 'wanq.gw.jitter["{#GW.NAME}"]'
+              history: 30d
+              value_type: FLOAT
+              units: ms
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'try{var r=(function(value){var a=JSON.parse(value);for(var i=0;i<a.length;i++){if(a[i].name===''{#GW.NAME}''){var v=a[i].stddev_ms;if(v===null||v===undefined)throw ''no value'';return v;}}throw ''gateway missing'';})(value);return JSON.stringify({v:r});}catch(e){return ''{}'';}'
+                - type: JSONPATH
+                  parameters:
+                    - $.v
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: wanq.gw.raw
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+              trigger_prototypes:
+                - uuid: abc004a4bb1d4d3788490ab1e05eac91
+                  expression: 'avg(/pfSense WAN Quality/wanq.gw.jitter["{#GW.NAME}"],5m)>{$WANQ.JITTER.WARN:"{#GW.NAME}"} and count(/pfSense WAN Quality/wanq.gw.jitter["{#GW.NAME}"],5m)>=8'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: 'avg(/pfSense WAN Quality/wanq.gw.jitter["{#GW.NAME}"],5m)<{$WANQ.JITTER.RECOVERY:"{#GW.NAME}"}'
+                  name: 'Link {#GW.DESCR}: high jitter ({#GW.NAME})'
+                  opdata: 'Average jitter 5 min: {ITEM.VALUE1}'
+                  priority: WARNING
+                  dependencies:
+                    - name: 'Link {#GW.DESCR} down ({#GW.NAME})'
+                      expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"eq",2)=2'
+                      recovery_expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"ne",2)=2'
+                  tags:
+                    - tag: gateway
+                      value: '{#GW.NAME}'
+            - uuid: 610b550338ba4b938d1d575ca5aa3446
+              name: 'Link {#GW.DESCR}: packet loss'
+              type: DEPENDENT
+              key: 'wanq.gw.loss["{#GW.NAME}"]'
+              history: 30d
+              value_type: FLOAT
+              units: '%'
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'try{var r=(function(value){var a=JSON.parse(value);for(var i=0;i<a.length;i++){if(a[i].name===''{#GW.NAME}''){var v=a[i].loss_pct;if(v===null||v===undefined)throw ''no value'';return v;}}throw ''gateway missing'';})(value);return JSON.stringify({v:r});}catch(e){return ''{}'';}'
+                - type: JSONPATH
+                  parameters:
+                    - $.v
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: wanq.gw.raw
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+              trigger_prototypes:
+                - uuid: 6b3505f8fcb0459bb5d0cec76ae9dd90
+                  expression: 'avg(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)>{$WANQ.LOSS.CRIT:"{#GW.NAME}"} and count(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)>=8'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: 'avg(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)<{$WANQ.LOSS.RECOVERY:"{#GW.NAME}"}'
+                  name: 'Link {#GW.DESCR}: critical packet loss ({#GW.NAME})'
+                  opdata: 'Average loss 5 min: {ITEM.VALUE1}'
+                  priority: AVERAGE
+                  dependencies:
+                    - name: 'Link {#GW.DESCR} down ({#GW.NAME})'
+                      expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"eq",2)=2'
+                      recovery_expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"ne",2)=2'
+                  tags:
+                    - tag: gateway
+                      value: '{#GW.NAME}'
+                - uuid: c8cf84ba87984125856e902fae05c8c2
+                  expression: 'avg(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)>{$WANQ.LOSS.WARN:"{#GW.NAME}"} and count(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)>=8'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: 'avg(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)<{$WANQ.LOSS.RECOVERY:"{#GW.NAME}"}'
+                  name: 'Link {#GW.DESCR}: high packet loss ({#GW.NAME})'
+                  opdata: 'Average loss 5 min: {ITEM.VALUE1}'
+                  priority: WARNING
+                  dependencies:
+                    - name: 'Link {#GW.DESCR}: critical packet loss ({#GW.NAME})'
+                      expression: 'avg(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)>{$WANQ.LOSS.CRIT:"{#GW.NAME}"} and count(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)>=8'
+                      recovery_expression: 'avg(/pfSense WAN Quality/wanq.gw.loss["{#GW.NAME}"],5m)<{$WANQ.LOSS.RECOVERY:"{#GW.NAME}"}'
+                    - name: 'Link {#GW.DESCR} down ({#GW.NAME})'
+                      expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"eq",2)=2'
+                      recovery_expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"ne",2)=2'
+                  tags:
+                    - tag: gateway
+                      value: '{#GW.NAME}'
+            - uuid: 1eae1436cee94ba98262071b665407a7
+              name: 'Link {#GW.DESCR}: latency'
+              type: DEPENDENT
+              key: 'wanq.gw.rtt["{#GW.NAME}"]'
+              history: 30d
+              value_type: FLOAT
+              units: ms
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'try{var r=(function(value){var a=JSON.parse(value);for(var i=0;i<a.length;i++){if(a[i].name===''{#GW.NAME}''){var v=a[i].rtt_ms;if(v===null||v===undefined)throw ''no value'';return v;}}throw ''gateway missing'';})(value);return JSON.stringify({v:r});}catch(e){return ''{}'';}'
+                - type: JSONPATH
+                  parameters:
+                    - $.v
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: wanq.gw.raw
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+              trigger_prototypes:
+                - uuid: 01e9f79f74f94506ae2c5de4bc79c026
+                  expression: 'avg(/pfSense WAN Quality/wanq.gw.rtt["{#GW.NAME}"],5m)>{$WANQ.RTT.WARN:"{#GW.NAME}"} and count(/pfSense WAN Quality/wanq.gw.rtt["{#GW.NAME}"],5m)>=8'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: 'avg(/pfSense WAN Quality/wanq.gw.rtt["{#GW.NAME}"],5m)<{$WANQ.RTT.RECOVERY:"{#GW.NAME}"}'
+                  name: 'Link {#GW.DESCR}: high latency ({#GW.NAME})'
+                  opdata: 'Average latency 5 min: {ITEM.VALUE1}'
+                  priority: WARNING
+                  dependencies:
+                    - name: 'Link {#GW.DESCR} down ({#GW.NAME})'
+                      expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"eq",2)=2'
+                      recovery_expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"ne",2)=2'
+                  tags:
+                    - tag: gateway
+                      value: '{#GW.NAME}'
+            - uuid: 6f3f36bf970c491b9f72e9b31cc7388e
+              name: 'Link {#GW.DESCR}: state'
+              type: DEPENDENT
+              key: 'wanq.gw.state["{#GW.NAME}"]'
+              history: 90d
+              valuemap:
+                name: 'WAN gateway state'
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'try{var r=(function(value){var a=JSON.parse(value);for(var i=0;i<a.length;i++){if(a[i].name===''{#GW.NAME}''){var v=a[i].state;if(v===null||v===undefined)throw ''no value'';return v;}}throw ''gateway missing'';})(value);return JSON.stringify({v:r});}catch(e){return ''{}'';}'
+                - type: JSONPATH
+                  parameters:
+                    - $.v
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: wanq.gw.raw
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+              trigger_prototypes:
+                - uuid: 267e7e3395c047f99e0bb91fe9d5b3b4
+                  expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"eq",2)=2'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"ne",2)=2'
+                  name: 'Link {#GW.DESCR} down ({#GW.NAME})'
+                  opdata: 'State: {ITEM.LASTVALUE1}'
+                  priority: HIGH
+                  description: 'pfSense marked the gateway as down (outage, or loss/latency above the dpinger limits).'
+                  tags:
+                    - tag: gateway
+                      value: '{#GW.NAME}'
+            - uuid: 64a07cc88fa047caa1cbdbb88847808a
+              name: 'Link {#GW.DESCR}: HTTPS probe error'
+              type: DEPENDENT
+              key: 'wanq.link.https.error["{#GW.NAME}"]'
+              history: 7d
+              value_type: TEXT
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'var p=JSON.parse(value);return p.errormsg||p.error||''ok'';'
+              master_item:
+                key: 'wanq.link.https[{#GW.NAME},{$WANQ.HTTPS.HOST}]'
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+            - uuid: e45aba7b38304967a340795bccd93845
+              name: 'Link {#GW.DESCR}: HTTPS probe success'
+              type: DEPENDENT
+              key: 'wanq.link.https.success["{#GW.NAME}"]'
+              history: 30d
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - $.success
+              master_item:
+                key: 'wanq.link.https[{#GW.NAME},{$WANQ.HTTPS.HOST}]'
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+              trigger_prototypes:
+                - uuid: d4b68efa1bca4de88be44a416ab415a4
+                  expression: 'count(/pfSense WAN Quality/wanq.link.https.success["{#GW.NAME}"],#3,"eq",0)=3'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: 'count(/pfSense WAN Quality/wanq.link.https.success["{#GW.NAME}"],#2,"eq",1)=2'
+                  name: 'Link {#GW.DESCR}: HTTPS probe failing ({#GW.NAME})'
+                  priority: AVERAGE
+                  dependencies:
+                    - name: 'Link {#GW.DESCR} down ({#GW.NAME})'
+                      expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"eq",2)=2'
+                      recovery_expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"ne",2)=2'
+                  tags:
+                    - tag: gateway
+                      value: '{#GW.NAME}'
+            - uuid: efba1c99e0f24d2eb504014789dd5104
+              name: 'Link {#GW.DESCR}: HTTPS probe TCP connect'
+              type: DEPENDENT
+              key: 'wanq.link.https.tcp["{#GW.NAME}"]'
+              history: 30d
+              value_type: FLOAT
+              units: s
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'try{var r=(function(value){var p=JSON.parse(value);if(p.success!==1)throw ''failed'';return Math.max(0,p.time_connect-p.time_namelookup);})(value);return JSON.stringify({v:r});}catch(e){return ''{}'';}'
+                - type: JSONPATH
+                  parameters:
+                    - $.v
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'wanq.link.https[{#GW.NAME},{$WANQ.HTTPS.HOST}]'
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+            - uuid: 54e27fa171e541769e8c3ecc5e0f1f5a
+              name: 'Link {#GW.DESCR}: HTTPS probe total time'
+              type: DEPENDENT
+              key: 'wanq.link.https.time["{#GW.NAME}"]'
+              history: 30d
+              value_type: FLOAT
+              units: s
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'try{var r=(function(value){var p=JSON.parse(value);if(p.success!==1)throw ''failed'';return p.time_total;})(value);return JSON.stringify({v:r});}catch(e){return ''{}'';}'
+                - type: JSONPATH
+                  parameters:
+                    - $.v
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'wanq.link.https[{#GW.NAME},{$WANQ.HTTPS.HOST}]'
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+            - uuid: 9f345e9d35c84ed7a5850ea827183768
+              name: 'Link {#GW.DESCR}: HTTPS probe (JSON)'
+              key: 'wanq.link.https[{#GW.NAME},{$WANQ.HTTPS.HOST}]'
+              history: 1d
+              value_type: TEXT
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'var p=JSON.parse(value);if(p.success===undefined)throw (p.error||''invalid response'');return value;'
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+            - uuid: aa10b05927c844efbb24d7683de37d37
+              name: 'Link {#GW.DESCR}: measured throughput'
+              type: DEPENDENT
+              key: 'wanq.link.speed.mbps["{#GW.NAME}"]'
+              history: 90d
+              value_type: FLOAT
+              units: Mbps
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'try{var r=(function(value){var p=JSON.parse(value);if(p.success!==1||p.speed_mbps===null)throw ''failed'';return p.speed_mbps;})(value);return JSON.stringify({v:r});}catch(e){return ''{}'';}'
+                - type: JSONPATH
+                  parameters:
+                    - $.v
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: 'wanq.link.speed[{#GW.NAME},{$WANQ.SPEED.BYTES},{$WANQ.SPEED.INTERVAL}]'
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+              trigger_prototypes:
+                - uuid: f6cd47a6f75243c4b5960b05db4e3d7c
+                  expression: 'count(/pfSense WAN Quality/wanq.link.speed.mbps["{#GW.NAME}"],#2,"lt",{$WANQ.SPEED.MIN:"{#GW.NAME}"})=2'
+                  recovery_mode: RECOVERY_EXPRESSION
+                  recovery_expression: 'last(/pfSense WAN Quality/wanq.link.speed.mbps["{#GW.NAME}"])>{$WANQ.SPEED.RECOVERY:"{#GW.NAME}"}'
+                  name: 'Link {#GW.DESCR} possibly throttled by the ISP ({#GW.NAME})'
+                  opdata: 'Measured throughput: {ITEM.LASTVALUE1}'
+                  priority: HIGH
+                  description: 'Two consecutive throughput tests below the minimum. Typical of an ISP speed cut (e.g. unpaid bill) or an ISP-side problem.'
+                  dependencies:
+                    - name: 'Link {#GW.DESCR} down ({#GW.NAME})'
+                      expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"eq",2)=2'
+                      recovery_expression: 'count(/pfSense WAN Quality/wanq.gw.state["{#GW.NAME}"],#2,"ne",2)=2'
+                  tags:
+                    - tag: gateway
+                      value: '{#GW.NAME}'
+            - uuid: 8b78775388734309b6d846a2a8c6fcff
+              name: 'Link {#GW.DESCR}: throughput test success'
+              type: DEPENDENT
+              key: 'wanq.link.speed.success["{#GW.NAME}"]'
+              history: 90d
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - $.success
+              master_item:
+                key: 'wanq.link.speed[{#GW.NAME},{$WANQ.SPEED.BYTES},{$WANQ.SPEED.INTERVAL}]'
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+            - uuid: 6fd134c247ce4632889173e9234f5469
+              name: 'Link {#GW.DESCR}: throughput test (JSON)'
+              key: 'wanq.link.speed[{#GW.NAME},{$WANQ.SPEED.BYTES},{$WANQ.SPEED.INTERVAL}]'
+              delay: 5m
+              history: 7d
+              value_type: TEXT
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'var p=JSON.parse(value);if(p.pending)throw ''waiting for the first test'';if(p.ts===undefined)throw (p.error||''invalid response'');return value;'
+                - type: DISCARD_UNCHANGED
+              tags:
+                - tag: gateway
+                  value: '{#GW.NAME}'
+          master_item:
+            key: wanq.gw.raw
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var a=JSON.parse(value),o=[];for(var i=0;i<a.length;i++){o.push({''{#GW.NAME}'':a[i].name,''{#GW.IF}'':a[i].interface,''{#GW.DESCR}'':a[i].descr||a[i].name});}return JSON.stringify(o);'
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+      tags:
+        - tag: class
+          value: network
+        - tag: target
+          value: pfsense
+      macros:
+        - macro: '{$WANQ.BW.MBPS}'
+          value: '200'
+          description: 'Contracted download bandwidth (Mb/s). Supports gateway-name context.'
+        - macro: '{$WANQ.BW.UTIL.MAX}'
+          value: '80'
+          description: 'Bandwidth usage % over 10 min for the saturation alert.'
+        - macro: '{$WANQ.DNS.DOMAIN}'
+          value: cloudflare.com
+          description: 'Domain queried by the DNS test.'
+        - macro: '{$WANQ.DNS.PORT}'
+          value: '53'
+          description: 'Resolver port.'
+        - macro: '{$WANQ.DNS.SERVER}'
+          value: 127.0.0.1
+          description: 'IP where the pfSense resolver listens.'
+        - macro: '{$WANQ.DNS.WARN}'
+          value: '0.5'
+          description: 'Average resolution time (s) over 5 min for a warning.'
+        - macro: '{$WANQ.FLAP.CHANGES}'
+          value: '4'
+          description: 'Gateway state changes in 15 min that raise the flapping alert.'
+        - macro: '{$WANQ.GW.MATCHES}'
+          value: '.*'
+          description: 'Regex of gateways to include.'
+        - macro: '{$WANQ.GW.NOT_MATCHES}'
+          value: ^$
+          description: 'Regex of gateways to exclude.'
+        - macro: '{$WANQ.HTTPS.HOST}'
+          value: speed.cloudflare.com
+          description: 'Host for the per-link HTTPS probe (path /cdn-cgi/trace).'
+        - macro: '{$WANQ.JITTER.RECOVERY}'
+          value: '15'
+          description: 'Standard deviation (ms) that closes the alert.'
+        - macro: '{$WANQ.JITTER.WARN}'
+          value: '20'
+          description: 'Average latency standard deviation (ms) over 5 min for a warning.'
+        - macro: '{$WANQ.LOSS.CRIT}'
+          value: '5'
+          description: 'Average loss % over 5 min for average severity.'
+        - macro: '{$WANQ.LOSS.RECOVERY}'
+          value: '1'
+          description: 'Loss % that closes the loss alerts.'
+        - macro: '{$WANQ.LOSS.WARN}'
+          value: '2'
+          description: 'Average loss % over 5 min for a warning. Supports gateway-name context.'
+        - macro: '{$WANQ.RTT.RECOVERY}'
+          value: '80'
+          description: 'Latency (ms) that closes the alert.'
+        - macro: '{$WANQ.RTT.WARN}'
+          value: '100'
+          description: 'Average latency (ms) over 5 min for a warning.'
+        - macro: '{$WANQ.SPEED.BYTES}'
+          value: '2000000'
+          description: 'Download size of the throughput test (bytes).'
+        - macro: '{$WANQ.SPEED.INTERVAL}'
+          value: '30'
+          description: 'Minimum interval between throughput tests (minutes).'
+        - macro: '{$WANQ.SPEED.MIN}'
+          value: '5'
+          description: 'Minimum expected throughput (Mb/s). Below this in 2 consecutive tests = throttled link. Supports context.'
+        - macro: '{$WANQ.SPEED.RECOVERY}'
+          value: '10'
+          description: 'Throughput (Mb/s) that closes the throttled-link alert.'
+      valuemaps:
+        - uuid: 2b55dfee89314af19d80cb8d7a323d8f
+          name: 'WAN gateway state'
+          mappings:
+            - value: '0'
+              newvalue: Online
+            - value: '1'
+              newvalue: Degraded
+            - value: '2'
+              newvalue: Down
+            - value: '3'
+              newvalue: 'Manually disabled'
+            - value: '4'
+              newvalue: 'Not monitored'
+            - value: '5'
+              newvalue: Unknown
